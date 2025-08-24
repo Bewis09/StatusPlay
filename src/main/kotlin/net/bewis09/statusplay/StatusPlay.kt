@@ -2,12 +2,14 @@ package net.bewis09.statusplay
 
 import com.google.gson.Gson
 import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.suggestion.SuggestionProvider
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
+import com.mojang.serialization.JsonOps
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.loader.api.FabricLoader
@@ -21,12 +23,15 @@ import net.minecraft.server.command.CommandManager
 import net.minecraft.server.command.ServerCommandSource
 import net.minecraft.text.MutableText
 import net.minecraft.text.Text
+import net.minecraft.text.TextCodecs
 import net.minecraft.util.Formatting
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.function.Consumer
+import kotlin.jvm.java
+import kotlin.jvm.optionals.getOrNull
 
 object StatusPlay : ModInitializer {
 	private val gson = Gson()
@@ -161,7 +166,7 @@ object StatusPlay : ModInitializer {
 		file.writeText(gson.toJson(statusList.map { status: Status ->
 			val obj = JsonObject()
 			obj.addProperty("name", status.name)
-			obj.addProperty("text", Text.Serialization.toJsonString(status.text, registryWrapper))
+			obj.addProperty("text", TextCodecs.CODEC.encode(status.text, registryWrapper.getOps(JsonOps.INSTANCE), JsonObject()).result().getOrNull()?.let { gson.toJson(it) })
 			obj
 		}))
 	}
@@ -191,10 +196,10 @@ object StatusPlay : ModInitializer {
 			try {
 				gson.fromJson(file.readText(), JsonArray().javaClass).forEach {
 					val obj = it.asJsonObject
-					val text = Text.Serialization.fromJson(obj["text"].asString, registryWrapper)
+					val text = TextCodecs.CODEC.parse(registryWrapper.getOps(JsonOps.INSTANCE), gson.fromJson(obj["text"].asString, JsonElement::class.java)).result().getOrNull()
 
 					if (text != null)
-						statusList.add(Status(obj["name"].asString, text))
+						statusList.add(Status(obj["name"].asString, text.copy()))
 				}
 			} catch (_: Exception) {
 				logger.error("Failed to load statusplay.json")
